@@ -1,0 +1,350 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>벽돌 깨기 게임</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 20px;
+    background: #172033;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+  }
+
+  h1 { margin-bottom: 10px; }
+
+  #game {
+    display: block;
+    margin: 15px auto;
+    max-width: 100%;
+    background: #0b1220;
+    border: 3px solid #64748b;
+    border-radius: 8px;
+  }
+
+  .controls {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 15px auto;
+  }
+
+  button {
+    padding: 12px 22px;
+    font-size: 16px;
+    font-weight: bold;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    background: #22c55e;
+    color: #07130a;
+  }
+
+  button.secondary {
+    background: #38bdf8;
+    color: #082f49;
+  }
+
+  button.pause {
+    background: #facc15;
+    color: #422006;
+  }
+
+  #status {
+    font-size: 18px;
+    font-weight: bold;
+    min-height: 25px;
+  }
+
+  .info {
+    color: #cbd5e1;
+    font-size: 14px;
+  }
+</style>
+</head>
+
+<body>
+
+<h1>벽돌 깨기 게임</h1>
+
+<div>점수: <span id="score">0</span></div>
+
+<canvas id="game" width="480" height="320"></canvas>
+
+<div class="controls">
+  <button id="start">게임 시작</button>
+  <button id="pause" class="pause">일시정지</button>
+  <button id="restart" class="secondary">다시 시작</button>
+</div>
+
+<div id="status">게임 시작 버튼을 눌러주세요.</div>
+<p class="info">키보드 ← → 또는 마우스로 막대를 움직이세요. 스페이스바로 일시정지할 수 있습니다.</p>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const scoreText = document.getElementById("score");
+const statusText = document.getElementById("status");
+const startButton = document.getElementById("start");
+const pauseButton = document.getElementById("pause");
+const restartButton = document.getElementById("restart");
+
+const paddle = {
+  width: 90,
+  height: 12,
+  x: 195,
+  y: 295,
+  speed: 7
+};
+
+const ball = {
+  x: 240,
+  y: 270,
+  radius: 7,
+  dx: 3,
+  dy: -3
+};
+
+let score = 0;
+let running = false;
+let paused = false;
+let gameOver = false;
+let animationId = null;
+let rightPressed = false;
+let leftPressed = false;
+
+let bricks = [];
+
+function makeBricks() {
+  bricks = [];
+
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 8; col++) {
+      bricks.push({
+        x: 15 + col * 57,
+        y: 30 + row * 27,
+        width: 50,
+        height: 18,
+        alive: true
+      });
+    }
+  }
+}
+
+function resetGame() {
+  cancelAnimationFrame(animationId);
+
+  score = 0;
+  scoreText.textContent = score;
+
+  ball.x = 240;
+  ball.y = 270;
+  ball.dx = 3;
+  ball.dy = -3;
+
+  paddle.x = 195;
+
+  running = false;
+  paused = false;
+  gameOver = false;
+
+  pauseButton.textContent = "일시정지";
+  startButton.disabled = false;
+
+  makeBricks();
+  statusText.textContent = "게임 시작 버튼을 눌러주세요.";
+
+  draw();
+}
+
+function drawBall() {
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+  ctx.fillStyle = "#facc15";
+  ctx.fill();
+  ctx.closePath();
+}
+
+function drawPaddle() {
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillRect(
+    paddle.x,
+    paddle.y,
+    paddle.width,
+    paddle.height
+  );
+}
+
+function drawBricks() {
+  bricks.forEach(brick => {
+    if (!brick.alive) return;
+
+    ctx.fillStyle = "#f97316";
+    ctx.fillRect(
+      brick.x,
+      brick.y,
+      brick.width,
+      brick.height
+    );
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawBricks();
+  drawBall();
+  drawPaddle();
+}
+
+function update() {
+  if (!running || paused || gameOver) return;
+
+  if (rightPressed && paddle.x < canvas.width - paddle.width) {
+    paddle.x += paddle.speed;
+  }
+
+  if (leftPressed && paddle.x > 0) {
+    paddle.x -= paddle.speed;
+  }
+
+  ball.x += ball.dx;
+  ball.y += ball.dy;
+
+  if (ball.x + ball.radius > canvas.width ||
+      ball.x - ball.radius < 0) {
+    ball.dx *= -1;
+  }
+
+  if (ball.y - ball.radius < 0) {
+    ball.dy *= -1;
+  }
+
+  if (
+    ball.y + ball.radius >= paddle.y &&
+    ball.x >= paddle.x &&
+    ball.x <= paddle.x + paddle.width &&
+    ball.dy > 0
+  ) {
+    ball.dy = -Math.abs(ball.dy);
+  }
+
+  bricks.forEach(brick => {
+    if (!brick.alive) return;
+
+    if (
+      ball.x + ball.radius > brick.x &&
+      ball.x - ball.radius < brick.x + brick.width &&
+      ball.y + ball.radius > brick.y &&
+      ball.y - ball.radius < brick.y + brick.height
+    ) {
+      brick.alive = false;
+      ball.dy *= -1;
+      score += 10;
+      scoreText.textContent = score;
+    }
+  });
+
+  if (bricks.every(brick => !brick.alive)) {
+    finishGame("축하합니다! 모든 벽돌을 깼습니다!");
+    return;
+  }
+
+  if (ball.y - ball.radius > canvas.height) {
+    finishGame("게임 종료! 다시 시작해 보세요.");
+    return;
+  }
+
+  draw();
+  animationId = requestAnimationFrame(update);
+}
+
+function finishGame(message) {
+  running = false;
+  gameOver = true;
+  cancelAnimationFrame(animationId);
+  statusText.textContent = message;
+}
+
+function startGame() {
+  if (gameOver) resetGame();
+
+  if (!running) {
+    running = true;
+    paused = false;
+    startButton.disabled = true;
+    pauseButton.textContent = "일시정지";
+    statusText.textContent = "게임 진행 중!";
+    update();
+  }
+}
+
+function togglePause() {
+  if (!running && !paused) {
+    statusText.textContent = "먼저 게임 시작을 눌러주세요.";
+    return;
+  }
+
+  if (gameOver) return;
+
+  paused = !paused;
+
+  if (paused) {
+    running = false;
+    cancelAnimationFrame(animationId);
+    pauseButton.textContent = "계속하기";
+    statusText.textContent = "일시정지 상태";
+  } else {
+    running = true;
+    pauseButton.textContent = "일시정지";
+    statusText.textContent = "게임 진행 중!";
+    update();
+  }
+}
+
+startButton.addEventListener("click", startGame);
+pauseButton.addEventListener("click", togglePause);
+restartButton.addEventListener("click", resetGame);
+
+document.addEventListener("keydown", event => {
+  if (event.key === "ArrowRight") rightPressed = true;
+  if (event.key === "ArrowLeft") leftPressed = true;
+
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (event.repeat) return;
+    togglePause();
+  }
+});
+
+document.addEventListener("keyup", event => {
+  if (event.key === "ArrowRight") rightPressed = false;
+  if (event.key === "ArrowLeft") leftPressed = false;
+});
+
+canvas.addEventListener("mousemove", event => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+
+  paddle.x = (event.clientX - rect.left) * scaleX
+    - paddle.width / 2;
+
+  paddle.x = Math.max(
+    0,
+    Math.min(canvas.width - paddle.width, paddle.x)
+  );
+});
+
+resetGame();
+</script>
+
+</body>
+</html>
